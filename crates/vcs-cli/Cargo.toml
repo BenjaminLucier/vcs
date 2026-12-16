@@ -1,0 +1,34 @@
+[package]
+name = "vcs-cli"
+version.workspace = true
+description = "The `vcs` command: a local content-addressable version control system."
+keywords = ["vcs", "version-control", "cas", "cli", "blake3"]
+categories = ["command-line-utilities"]
+readme = "README.md"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+include = [
+    "/src",
+    "/tests",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
+
+[[bin]]
+name = "vcs"
+path = "src/main.rs"
+
+[dependencies]
+anstream.workspace = true
+anstyle.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true
