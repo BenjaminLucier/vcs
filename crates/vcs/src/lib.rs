@@ -12,9 +12,28 @@
 //! manifest.insert("hello.txt", hash);
 //! assert_eq!(manifest.get("hello.txt"), Some(&hash));
 //! ```
+//!
+//! A [`LocalStore`] keeps objects, manifests and revisions under `.vcs` in a working tree:
+//!
+//! ```no_run
+//! use vcs::{LocalStore, ManifestStore, ObjectStore};
+//!
+//! let store = LocalStore::init(".")?;
+//! let hash = store.put(b"hello\n")?;
+//! assert_eq!(store.get(&hash)?, b"hello\n");
+//! # Ok::<(), vcs::Error>(())
+//! ```
 
+pub mod diff;
 pub mod error;
+pub mod local;
 pub mod model;
+pub mod storage;
+pub mod worktree;
 
+pub use diff::Change;
 pub use error::{Error, Result};
-pub use model::{Hash, Manifest, RevisionId, Trace};
+pub use local::{LocalStore, VCS_DIR};
+pub use model::{Hash, Manifest, Revision, RevisionId, Trace};
+pub use storage::{ManifestStore, ObjectStore, RevisionStore};
+pub use worktree::{read_worktree, snapshot_worktree};

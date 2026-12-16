@@ -10,13 +10,17 @@ A local, content-addressable version control system: core model and storage.
 relative paths to content hashes, and attaches a trace to every revision.
 
 ```rust
-use vcs::{Hash, Manifest};
+use vcs::{LocalStore, ObjectStore};
 
-let hash = Hash::of(b"hello\n");
-let mut manifest = Manifest::new();
-manifest.insert("hello.txt", hash);
-assert_eq!(manifest.get("hello.txt"), Some(&hash));
+let store = LocalStore::init(".").expect("init");
+let hash = store.put(b"hello\n").expect("put");
+assert_eq!(store.get(&hash).expect("get"), b"hello\n");
 ```
+
+The `ObjectStore`, `ManifestStore` and `RevisionStore` traits describe the storage contract;
+`LocalStore` keeps objects, manifests, revisions and `HEAD` under `.vcs` in a working tree.
+`snapshot_worktree` and `read_worktree` turn a working tree into a manifest, respecting
+`.gitignore`, `.git/info/exclude` and `.vcsignore`, and `diff` compares two manifests.
 
 ## License
 

@@ -6,12 +6,15 @@
 The `vcs` command: a local content-addressable version control system.
 
 ```sh
-vcs
+vcs init
+vcs commit -m "Add the first files" --intent "task-42"
+vcs status
+vcs log
 ```
 
-```text
-Version control for the agent era.
-```
+`vcs` snapshots the working tree into a manifest, stores every file by its BLAKE3 hash under
+`.vcs/objects`, and records each revision with a `Trace` summary and intent. `status`, `log` and
+`commit` accept `--json`.
 
 ## Install
 
@@ -29,7 +32,8 @@ cargo install --locked vcs-cli
 
 ## Scope
 
-Version 0.0.1 is the command skeleton: `--help`, `--version`, and the shared terminal theme.
+Version 0.0.2 is local repositories only: `init`, `commit`, `status` and `log`. Manifest
+diffing and three-way merge come later.
 
 ## Contributing
 

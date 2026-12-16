@@ -29,6 +29,8 @@ anstream.workspace = true
 anstyle.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+serde_json.workspace = true
+vcs.workspace = true
 
 [lints]
 workspace = true
