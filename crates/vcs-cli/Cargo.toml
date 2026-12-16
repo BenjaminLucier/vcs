@@ -23,6 +23,8 @@ include = [
 [[bin]]
 name = "vcs"
 path = "src/main.rs"
+# docs.rs documents the library; the binary would collide with the `vcs` library's docs path.
+doc = false
 
 [dependencies]
 anstream.workspace = true
