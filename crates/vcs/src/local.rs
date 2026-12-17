@@ -1,11 +1,11 @@
-//! A local repository: content-addressed objects on the filesystem, JSON revision records and a
-//! head pointer under `.vcs`.
+//! A local repository: content-addressed objects (files, manifests and revisions) on the
+//! filesystem and a head pointer under `.vcs`.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
-use crate::model::{Hash, Revision, RevisionId};
+use crate::model::Hash;
 use crate::storage::{ObjectStore, RevisionStore};
 
 /// The repository metadata directory, inside the working tree root.
@@ -25,7 +25,6 @@ impl LocalStore {
     pub fn init(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().to_path_buf();
         std::fs::create_dir_all(root.join(VCS_DIR).join("objects"))?;
-        std::fs::create_dir_all(root.join(VCS_DIR).join("revisions"))?;
         Ok(Self { root })
     }
 
@@ -81,10 +80,6 @@ impl LocalStore {
         self.vcs_dir().join("objects").join(fan_out).join(rest)
     }
 
-    fn revision_path(&self, id: &RevisionId) -> PathBuf {
-        self.vcs_dir().join("revisions").join(format!("{id}.json"))
-    }
-
     fn head_path(&self) -> PathBuf {
         self.vcs_dir().join("HEAD")
     }
@@ -105,7 +100,8 @@ impl ObjectStore for LocalStore {
 
     fn get(&self, hash: &Hash) -> Result<Vec<u8>> {
         match std::fs::read(self.object_path(hash)) {
-            Ok(bytes) => Ok(bytes),
+            Ok(bytes) if Hash::of(&bytes) == *hash => Ok(bytes),
+            Ok(_) => Err(Error::CorruptObject(*hash)),
             Err(error) if error.kind() == ErrorKind::NotFound => Err(Error::ObjectNotFound(*hash)),
             Err(error) => Err(error.into()),
         }
@@ -117,27 +113,7 @@ impl ObjectStore for LocalStore {
 }
 
 impl RevisionStore for LocalStore {
-    fn put_revision(&self, revision: &Revision) -> Result<()> {
-        let path = self.revision_path(&revision.id);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(&path, serde_json::to_vec_pretty(revision)?)?;
-        Ok(())
-    }
-
-    fn get_revision(&self, id: &RevisionId) -> Result<Revision> {
-        let bytes = match std::fs::read(self.revision_path(id)) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Err(Error::RevisionNotFound(id.clone()));
-            }
-            Err(error) => return Err(error.into()),
-        };
-        Ok(serde_json::from_slice(&bytes)?)
-    }
-
-    fn head(&self) -> Result<Option<RevisionId>> {
+    fn head(&self) -> Result<Option<Hash>> {
         match std::fs::read_to_string(self.head_path()) {
             Ok(text) => {
                 let trimmed = text.trim();
@@ -152,12 +128,12 @@ impl RevisionStore for LocalStore {
         }
     }
 
-    fn set_head(&self, id: &RevisionId) -> Result<()> {
+    fn set_head(&self, hash: &Hash) -> Result<()> {
         let path = self.head_path();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(path, format!("{id}\n"))?;
+        std::fs::write(path, format!("{hash}\n"))?;
         Ok(())
     }
 }

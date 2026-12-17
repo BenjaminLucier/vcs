@@ -1,4 +1,4 @@
-//! The core data model: content hashes, revision ids, manifests and traces.
+//! The core data model: content hashes, change ids, manifests, revisions and traces.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -61,12 +61,16 @@ impl<'de> Deserialize<'de> for Hash {
     }
 }
 
-/// A revision identifier: a ULID string, sortable by creation time.
+/// A change identifier: a ULID string, sortable by creation time.
+///
+/// A change keeps its id when it is rewritten (amended, rebased), while each rewrite is a new
+/// [`Revision`] with a new hash. Follow a piece of work by its change id; pin exact content by
+/// its revision hash.
 #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct RevisionId(String);
+pub struct ChangeId(String);
 
-impl RevisionId {
-    /// Generate a new revision id from the current time and randomness.
+impl ChangeId {
+    /// Generate a new change id from the current time and randomness.
     #[must_use]
     pub fn new() -> Self {
         Self(ulid::Ulid::generate().to_string())
@@ -79,35 +83,35 @@ impl RevisionId {
     }
 }
 
-impl Default for RevisionId {
+impl Default for ChangeId {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl fmt::Display for RevisionId {
+impl fmt::Display for ChangeId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl FromStr for RevisionId {
+impl FromStr for ChangeId {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         ulid::Ulid::from_string(s)
             .map(|id| Self(id.to_string()))
-            .map_err(|_| Error::InvalidRevisionId(s.to_owned()))
+            .map_err(|_| Error::InvalidChangeId(s.to_owned()))
     }
 }
 
-impl Serialize for RevisionId {
+impl Serialize for ChangeId {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.0)
     }
 }
 
-impl<'de> Deserialize<'de> for RevisionId {
+impl<'de> Deserialize<'de> for ChangeId {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let id = String::deserialize(deserializer)?;
         id.parse().map_err(serde::de::Error::custom)
@@ -158,13 +162,18 @@ impl Manifest {
     }
 }
 
-/// A recorded snapshot: a manifest, its parent, and the trace describing the change.
+/// A recorded snapshot: the change it belongs to, its parent, its manifest and its trace.
+///
+/// A revision is stored as an object, so it is addressed by the BLAKE3 hash of its
+/// [encoding](Self::encode). The hash covers the change id, the parent's hash, the manifest's hash
+/// and the trace, so it pins the whole history behind it: altering any earlier revision, manifest
+/// or file changes every hash after it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Revision {
-    /// The revision's ULID.
-    pub id: RevisionId,
-    /// The revision this one was created from, if any.
-    pub parent: Option<RevisionId>,
+    /// The change this revision is a version of.
+    pub change_id: ChangeId,
+    /// The hash of the revision this one was created from, if any.
+    pub parent: Option<Hash>,
     /// The hash of the manifest object in the object store.
     pub manifest: Hash,
     /// The trace describing the change.
@@ -172,15 +181,31 @@ pub struct Revision {
 }
 
 impl Revision {
-    /// Create a revision with a fresh id.
+    /// Create the first revision of a new change.
     #[must_use]
-    pub fn new(parent: Option<RevisionId>, manifest: Hash, trace: Trace) -> Self {
+    pub fn new(parent: Option<Hash>, manifest: Hash, trace: Trace) -> Self {
         Self {
-            id: RevisionId::new(),
+            change_id: ChangeId::new(),
             parent,
             manifest,
             trace,
         }
+    }
+
+    /// The bytes the revision is stored as: its JSON encoding.
+    ///
+    /// # Errors
+    /// Returns an error if the trace cannot be encoded as JSON.
+    pub fn encode(&self) -> Result<Vec<u8>, Error> {
+        Ok(serde_json::to_vec(self)?)
+    }
+
+    /// The revision's hash: the BLAKE3 hash of its [encoding](Self::encode).
+    ///
+    /// # Errors
+    /// Returns an error if the trace cannot be encoded as JSON.
+    pub fn hash(&self) -> Result<Hash, Error> {
+        Ok(Hash::of(self.encode()?))
     }
 }
 

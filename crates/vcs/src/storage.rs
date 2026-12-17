@@ -1,7 +1,7 @@
 //! Storage traits: content objects, manifests, revisions and the head pointer.
 
-use crate::error::Result;
-use crate::model::{Hash, Manifest, Revision, RevisionId};
+use crate::error::{Error, Result};
+use crate::model::{Hash, Manifest, Revision};
 
 /// A content-addressed store of raw bytes.
 pub trait ObjectStore {
@@ -15,8 +15,11 @@ pub trait ObjectStore {
 
     /// Read the bytes stored under `hash`.
     ///
+    /// Implementations check that the bytes hash to `hash` before returning them.
+    ///
     /// # Errors
-    /// Returns an error if the object is missing or cannot be read.
+    /// Returns [`Error::ObjectNotFound`] if the object is missing, [`Error::CorruptObject`] if
+    /// its bytes do not match `hash`, or an error if it cannot be read.
     fn get(&self, hash: &Hash) -> Result<Vec<u8>>;
 
     /// Whether the object `hash` is present.
@@ -51,29 +54,41 @@ pub trait ManifestStore: ObjectStore {
 
 impl<T: ObjectStore + ?Sized> ManifestStore for T {}
 
-/// A store of revision records and the current head pointer.
-pub trait RevisionStore {
-    /// Store `revision`.
+/// A store of revisions and the current head pointer.
+///
+/// Revisions are objects, addressed by the hash of their [encoding](Revision::encode), so every
+/// [`ObjectStore`] can hold them; an implementation adds only the head pointer.
+pub trait RevisionStore: ObjectStore {
+    /// Store `revision` and return its hash.
     ///
     /// # Errors
-    /// Returns an error if the revision cannot be written.
-    fn put_revision(&self, revision: &Revision) -> Result<()>;
+    /// Returns an error if the revision cannot be encoded or written.
+    fn put_revision(&self, revision: &Revision) -> Result<Hash> {
+        self.put(&revision.encode()?)
+    }
 
-    /// Read the revision with `id`.
+    /// Read the revision stored under `hash`.
     ///
     /// # Errors
-    /// Returns an error if the revision is missing or cannot be read.
-    fn get_revision(&self, id: &RevisionId) -> Result<Revision>;
+    /// Returns [`Error::RevisionNotFound`] if it is missing, [`Error::CorruptObject`] if its
+    /// bytes do not match `hash`, or an error if it is unreadable or not a revision.
+    fn get_revision(&self, hash: &Hash) -> Result<Revision> {
+        let bytes = match self.get(hash) {
+            Err(Error::ObjectNotFound(missing)) => return Err(Error::RevisionNotFound(missing)),
+            other => other?,
+        };
+        Ok(serde_json::from_slice(&bytes)?)
+    }
 
-    /// The current head revision, if any revision has been recorded.
+    /// The hash of the current head revision, if any revision has been recorded.
     ///
     /// # Errors
     /// Returns an error if the head pointer cannot be read.
-    fn head(&self) -> Result<Option<RevisionId>>;
+    fn head(&self) -> Result<Option<Hash>>;
 
-    /// Point head at `id`.
+    /// Point head at the revision `hash`.
     ///
     /// # Errors
     /// Returns an error if the pointer cannot be written.
-    fn set_head(&self, id: &RevisionId) -> Result<()>;
+    fn set_head(&self, hash: &Hash) -> Result<()>;
 }

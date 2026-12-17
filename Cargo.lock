@@ -616,6 +616,7 @@ dependencies = [
  "anstyle",
  "anyhow",
  "clap",
+ "serde",
  "serde_json",
  "vcs",
 ]

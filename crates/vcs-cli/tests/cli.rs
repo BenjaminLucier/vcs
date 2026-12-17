@@ -96,7 +96,6 @@ fn init_creates_repository() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert!(stdout(&output).contains("Initialized empty vcs repository"));
     assert!(dir.path().join(".vcs/objects").is_dir());
-    assert!(dir.path().join(".vcs/revisions").is_dir());
 }
 
 #[test]
@@ -169,13 +168,16 @@ fn commit_status_and_log_round_trip() {
     let revision = json(&output);
     assert_eq!(revision["trace"]["summary"], "second change");
     assert_eq!(revision["trace"]["intent"], "task-42");
-    assert_eq!(revision["id"].as_str().map(str::len), Some(26));
+    assert_eq!(revision["change_id"].as_str().map(str::len), Some(26));
+    assert_eq!(revision["hash"].as_str().map(str::len), Some(64));
     assert_eq!(revision["manifest"].as_str().map(str::len), Some(64));
     assert!(revision["parent"].is_string());
 
     let output = vcs_in(&dir, &["log"]);
     assert!(output.status.success(), "{}", stderr(&output));
     let log = stdout(&output);
+    let head = revision["hash"].as_str().expect("hash");
+    assert!(log.contains(&head[..12]), "log shows short hashes");
     let second = log.find("second change").expect("second in log");
     let first = log.find("add the first files").expect("first in log");
     assert!(second < first);
@@ -187,7 +189,9 @@ fn commit_status_and_log_round_trip() {
     assert_eq!(revisions.len(), 2);
     assert_eq!(revisions[0]["trace"]["intent"], "task-42");
     assert_eq!(revisions[1]["parent"], Value::Null);
-    assert_eq!(revisions[0]["parent"], revisions[1]["id"]);
+    assert_eq!(revisions[0]["hash"], revision["hash"]);
+    assert_eq!(revisions[0]["parent"], revisions[1]["hash"]);
+    assert_ne!(revisions[0]["change_id"], revisions[1]["change_id"]);
 }
 
 #[test]
