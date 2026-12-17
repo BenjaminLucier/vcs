@@ -23,12 +23,16 @@ include = [
 [[bin]]
 name = "vcs"
 path = "src/main.rs"
+# docs.rs documents the library; the binary would collide with the `vcs` library's docs path.
+doc = false
 
 [dependencies]
 anstream.workspace = true
 anstyle.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+serde_json.workspace = true
+vcs.workspace = true
 
 [lints]
 workspace = true

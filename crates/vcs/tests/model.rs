@@ -3,7 +3,7 @@
 use std::str::FromStr;
 
 use serde_json::json;
-use vcs::{Error, Hash, Manifest, RevisionId, Trace};
+use vcs::{Error, Hash, Manifest, Revision, RevisionId, Trace};
 
 #[test]
 fn hash_matches_known_blake3_vector() {
@@ -97,4 +97,21 @@ fn trace_defaults_to_empty_and_round_trips_json() {
     let partial: Trace = serde_json::from_str(r#"{"summary": "partial"}"#).expect("deserialize");
     assert_eq!(partial.summary, "partial");
     assert_eq!(partial.extra, serde_json::Value::Null);
+}
+
+#[test]
+fn revision_round_trips_json() {
+    let parent = RevisionId::from_str("01ARZ3NDEKTSV4RRFFQ69G5FAV").expect("parse");
+    let revision = Revision::new(
+        Some(parent.clone()),
+        Hash::of(b"manifest"),
+        Trace {
+            summary: "first".to_owned(),
+            ..Trace::default()
+        },
+    );
+    let json = serde_json::to_string(&revision).expect("serialize");
+    let decoded: Revision = serde_json::from_str(&json).expect("deserialize");
+    assert_eq!(decoded, revision);
+    assert_eq!(decoded.parent, Some(parent));
 }

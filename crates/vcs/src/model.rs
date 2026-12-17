@@ -158,6 +158,32 @@ impl Manifest {
     }
 }
 
+/// A recorded snapshot: a manifest, its parent, and the trace describing the change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Revision {
+    /// The revision's ULID.
+    pub id: RevisionId,
+    /// The revision this one was created from, if any.
+    pub parent: Option<RevisionId>,
+    /// The hash of the manifest object in the object store.
+    pub manifest: Hash,
+    /// The trace describing the change.
+    pub trace: Trace,
+}
+
+impl Revision {
+    /// Create a revision with a fresh id.
+    #[must_use]
+    pub fn new(parent: Option<RevisionId>, manifest: Hash, trace: Trace) -> Self {
+        Self {
+            id: RevisionId::new(),
+            parent,
+            manifest,
+            trace,
+        }
+    }
+}
+
 /// Metadata attached to every revision, written by a human or an agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]

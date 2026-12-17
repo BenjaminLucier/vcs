@@ -6,6 +6,18 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-16
+
+### Added
+
+- `ObjectStore`, `ManifestStore` and `RevisionStore` storage traits.
+- `LocalStore`, a filesystem adapter storing content-addressed objects, JSON manifests, JSON
+  revision records and `HEAD` under `.vcs`, with repository discovery.
+- `snapshot_worktree` and `read_worktree`, which turn a working tree into a manifest while
+  honoring `.gitignore`, `.git/info/exclude` and `.vcsignore`.
+- `diff` and `Change`, for added, removed and modified paths between manifests.
+- `Revision`, recording a manifest hash, its parent and its trace.
+
 ## [0.0.1] - 2026-12-16
 
 ### Added
