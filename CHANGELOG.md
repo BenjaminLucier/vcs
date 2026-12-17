@@ -1,10 +1,16 @@
 # Changelog
 
-All notable changes to this crate are documented here. The format is based on
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Changed
+
+- The library and the `vcs` command are one crate, `vcs`: `cargo install vcs` installs the
+  command, and the library alone is `vcs` with `default-features = false`. `vcs-cli` is no longer
+  released. Release tags are `v<version>`.
 
 ## [0.0.2] - 2026-12-16
 
@@ -17,6 +23,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   honoring `.gitignore`, `.git/info/exclude` and `.vcsignore`.
 - `diff` and `Change`, for added, removed and modified paths between manifests.
 - `Revision`, recording a manifest hash, its parent and its trace.
+- `vcs init`, `vcs commit`, `vcs status` and `vcs log` for local repositories (`vcs-cli`).
+- `--json` output for `commit`, `status` and `log` (`vcs-cli`).
+- Repository discovery from any directory inside the working tree (`vcs-cli`).
 
 ## [0.0.1] - 2026-12-16
 
@@ -27,3 +36,5 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Manifest`, a sorted map from normalized relative paths to content hashes.
 - `Trace`, extensible metadata attached to every revision.
 - `Error` and `Result`, the crate's error types.
+- The `vcs` command, with `--help` and `--version`, which prints its tagline (`vcs-cli`).
+- The terminal theme and clap styling every command uses (`vcs-cli`).

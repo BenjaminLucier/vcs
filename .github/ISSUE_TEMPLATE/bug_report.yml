@@ -7,8 +7,8 @@ body:
     attributes:
       label: Component
       options:
-        - vcs (library)
-        - vcs-cli (command)
+        - The vcs command
+        - The vcs library
         - Both or not sure
     validations:
       required: true

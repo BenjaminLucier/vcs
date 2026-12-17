@@ -4,13 +4,30 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use serde::Serialize;
 use vcs::{
-    Change, LocalStore, Manifest, ManifestStore, Revision, RevisionStore, Trace, read_worktree,
-    snapshot_worktree,
+    Change, Hash, LocalStore, Manifest, ManifestStore, Revision, RevisionStore, Trace,
+    read_worktree, snapshot_worktree,
 };
 
 use crate::cli::{Args, Command};
 use crate::theme;
+
+/// How many hex digits of a revision hash the human output shows.
+const SHORT_HASH: usize = 12;
+
+/// A revision as `--json` prints it: its hash beside its stored fields.
+#[derive(Serialize)]
+struct Entry<'a> {
+    hash: Hash,
+    #[serde(flatten)]
+    revision: &'a Revision,
+}
+
+/// The first [`SHORT_HASH`] hex digits of `hash`.
+fn short(hash: &Hash) -> String {
+    hash.to_hex()[..SHORT_HASH].to_owned()
+}
 
 /// Run the parsed command.
 pub(crate) fn run(args: Args) -> Result<()> {
@@ -56,10 +73,14 @@ fn commit(message: &str, intent: Option<&str>, json: bool) -> Result<()> {
         extra: serde_json::Value::Null,
     };
     let revision = Revision::new(store.head()?, manifest_hash, trace);
-    store.put_revision(&revision)?;
-    store.set_head(&revision.id)?;
+    let hash = store.put_revision(&revision)?;
+    store.set_head(&hash)?;
     if json {
-        return write_output(&format!("{}\n", serde_json::to_string_pretty(&revision)?));
+        let entry = Entry {
+            hash,
+            revision: &revision,
+        };
+        return write_output(&format!("{}\n", serde_json::to_string_pretty(&entry)?));
     }
     let files = if manifest.len() == 1 {
         "1 file".to_owned()
@@ -67,9 +88,10 @@ fn commit(message: &str, intent: Option<&str>, json: bool) -> Result<()> {
         format!("{} files", manifest.len())
     };
     write_output(&format!(
-        "{} {} {} {}\n",
+        "{} {} {} {} {}\n",
         theme::paint(theme::GOOD, "✓"),
-        theme::paint(theme::INFO, &revision.id),
+        theme::paint(theme::INFO, &revision.change_id),
+        theme::paint(theme::MUTED, short(&hash)),
         revision.trace.summary,
         theme::paint(theme::MUTED, &files)
     ))
@@ -79,8 +101,8 @@ fn status(json: bool) -> Result<()> {
     let cwd = std::env::current_dir().context("reading the current directory")?;
     let store = LocalStore::discover(&cwd)?;
     let previous = match store.head()? {
-        Some(id) => {
-            let revision = store.get_revision(&id)?;
+        Some(hash) => {
+            let revision = store.get_revision(&hash)?;
             store.get_manifest(&revision.manifest)?
         }
         None => Manifest::new(),
@@ -109,13 +131,20 @@ fn log(json: bool) -> Result<()> {
     let store = LocalStore::discover(&cwd)?;
     let mut revisions = Vec::new();
     let mut next = store.head()?;
-    while let Some(ref id) = next {
-        let revision = store.get_revision(id)?;
-        next.clone_from(&revision.parent);
-        revisions.push(revision);
+    while let Some(hash) = next {
+        let revision = store.get_revision(&hash)?;
+        next = revision.parent;
+        revisions.push((hash, revision));
     }
     if json {
-        return write_output(&format!("{}\n", serde_json::to_string_pretty(&revisions)?));
+        let entries = revisions
+            .iter()
+            .map(|(hash, revision)| Entry {
+                hash: *hash,
+                revision,
+            })
+            .collect::<Vec<_>>();
+        return write_output(&format!("{}\n", serde_json::to_string_pretty(&entries)?));
     }
     if revisions.is_empty() {
         return write_output(&format!(
@@ -125,10 +154,11 @@ fn log(json: bool) -> Result<()> {
     }
     let lines = revisions
         .iter()
-        .map(|revision| {
+        .map(|(hash, revision)| {
             format!(
-                "{} {}",
-                theme::paint(theme::INFO, &revision.id),
+                "{} {} {}",
+                theme::paint(theme::INFO, &revision.change_id),
+                theme::paint(theme::MUTED, short(hash)),
                 revision.trace.summary
             )
         })

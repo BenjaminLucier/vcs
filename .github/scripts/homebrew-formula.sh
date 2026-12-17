@@ -6,7 +6,7 @@ set -euo pipefail
 
 version=$1
 dir=$2
-base="https://github.com/BenjaminLucier/vcs/releases/download/vcs-cli-v${version}"
+base="https://github.com/BenjaminLucier/vcs/releases/download/v${version}"
 
 # The upload action writes `<hash> *vcs-<target>.tar.gz` to
 # vcs-<target>.sha256. Read them all up front: a failure inside the

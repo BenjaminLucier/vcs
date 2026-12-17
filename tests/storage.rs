@@ -4,8 +4,8 @@ use std::fs;
 
 use tempfile::tempdir;
 use vcs::{
-    Error, Hash, LocalStore, Manifest, ManifestStore, ObjectStore, Revision, RevisionId,
-    RevisionStore, Trace, VCS_DIR, read_worktree, snapshot_worktree,
+    Error, Hash, LocalStore, Manifest, ManifestStore, ObjectStore, Revision, RevisionStore, Trace,
+    VCS_DIR, read_worktree, snapshot_worktree,
 };
 
 #[test]
@@ -14,7 +14,6 @@ fn init_open_discover_and_object_store() {
     let root = dir.path();
     let store = LocalStore::init(root).expect("init");
     assert!(root.join(VCS_DIR).join("objects").is_dir());
-    assert!(root.join(VCS_DIR).join("revisions").is_dir());
     assert_eq!(store.root(), root);
 
     LocalStore::open(root).expect("open");
@@ -69,27 +68,61 @@ fn manifests_and_revisions_round_trip() {
     );
 
     assert_eq!(store.head().expect("head"), None);
-    let revision = Revision {
-        id: RevisionId::new(),
-        parent: None,
-        manifest: manifest_hash,
-        trace: Trace {
+    let first = Revision::new(
+        None,
+        manifest_hash,
+        Trace {
             summary: "first".to_owned(),
             ..Trace::default()
         },
-    };
-    store.put_revision(&revision).expect("put revision");
-    store.set_head(&revision.id).expect("set head");
-    assert_eq!(store.head().expect("head"), Some(revision.id.clone()));
+    );
+    let first_hash = store.put_revision(&first).expect("put revision");
+    assert_eq!(first_hash, first.hash().expect("hash"));
+    assert!(store.contains(&first_hash).expect("contains"));
+    store.set_head(&first_hash).expect("set head");
+    assert_eq!(store.head().expect("head"), Some(first_hash));
     assert_eq!(
-        store.get_revision(&revision.id).expect("get revision"),
-        revision
+        store.get_revision(&first_hash).expect("get revision"),
+        first
     );
 
-    let missing: RevisionId = "01ARZ3NDEKTSV4RRFFQ69G5FAV".parse().expect("ULID");
+    let second = Revision::new(Some(first_hash), manifest_hash, Trace::default());
+    let second_hash = store.put_revision(&second).expect("put revision");
+    store.set_head(&second_hash).expect("set head");
+    let head = store.head().expect("head").expect("a head");
+    let parent = store.get_revision(&head).expect("get head").parent;
+    assert_eq!(parent, Some(first_hash));
+
+    let missing = Hash::of(b"no such revision");
     assert!(matches!(
         store.get_revision(&missing),
-        Err(Error::RevisionNotFound(id)) if id == missing
+        Err(Error::RevisionNotFound(hash)) if hash == missing
+    ));
+}
+
+#[test]
+fn altered_objects_are_detected_on_read() {
+    let dir = tempdir().expect("tempdir");
+    let store = LocalStore::init(dir.path()).expect("init");
+    let revision = Revision::new(None, store.put(b"{}").expect("put"), Trace::default());
+    let hash = store.put_revision(&revision).expect("put revision");
+
+    // Rewrite the stored revision in place, as an editor or a bad disk might.
+    let hex = hash.to_hex();
+    let path = dir
+        .path()
+        .join(VCS_DIR)
+        .join("objects")
+        .join(&hex[..2])
+        .join(&hex[2..]);
+    let mut altered = revision.clone();
+    altered.trace.summary = "rewritten history".to_owned();
+    fs::write(&path, altered.encode().expect("encode")).expect("overwrite");
+
+    assert!(matches!(store.get(&hash), Err(Error::CorruptObject(found)) if found == hash));
+    assert!(matches!(
+        store.get_revision(&hash),
+        Err(Error::CorruptObject(found)) if found == hash
     ));
 }
 
