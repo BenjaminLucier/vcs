@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format is based on
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.0.3](https://github.com/BenjaminLucier/vcs/compare/v0.0.2...v0.0.3) - 2026-12-17
+
+### Added
+
+- **Breaking:** One vcs crate, with the command behind a default cli feature ([#2](https://github.com/BenjaminLucier/vcs/pull/2))
+
+### Documentation
+
+- Expand the READMEs for the 0.0.2 release
+
 
 ### Changed
 
