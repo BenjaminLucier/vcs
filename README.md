@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/BenjaminLucier/vcs/actions/workflows/ci.yml/badge.svg)](https://github.com/BenjaminLucier/vcs/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/vcs.svg)](https://crates.io/crates/vcs)
-[![crates.io](https://img.shields.io/crates/v/vcs-cli.svg)](https://crates.io/crates/vcs-cli)
+[![docs.rs](https://img.shields.io/docsrs/vcs)](https://docs.rs/vcs)
 [![GitHub release](https://img.shields.io/github/v/release/BenjaminLucier/vcs)](https://github.com/BenjaminLucier/vcs/releases/latest)
-[![MSRV](https://img.shields.io/crates/msrv/vcs-cli)](https://blog.rust-lang.org/releases/)
+[![MSRV](https://img.shields.io/crates/msrv/vcs)](https://blog.rust-lang.org/releases/)
 [![License](https://img.shields.io/crates/l/vcs.svg)](#license)
 
 A local, content-addressable version control system for the agent era.
@@ -22,16 +22,16 @@ with no server and no network: the repository lives in `.vcs` inside the working
 brew install BenjaminLucier/tap/vcs
 ```
 
-**With Rust**, from [crates.io](https://crates.io/crates/vcs-cli). Rust 1.88 or later is needed:
+**With Rust**, from [crates.io](https://crates.io/crates/vcs). Rust 1.88 or later is needed:
 
 ```sh
-cargo install --locked vcs-cli
+cargo install --locked vcs
 ```
 
-For the library:
+For the library, without the command's dependencies:
 
 ```sh
-cargo add vcs
+cargo add vcs --no-default-features
 ```
 
 ## Quick start
@@ -46,9 +46,9 @@ vcs log
 
 ```text
 ✓ Initialized empty vcs repository in /work/notes/.vcs
-✓ 01MA0EPDSJKRYCAEXWHWZ3KT6X Add the first note 1 file
+✓ 01MA0EPDSJKRYCAEXWHWZ3KT6X 3d5f60dc890f Add the first note 1 file
 ✓ clean
-01MA0EPDSJKRYCAEXWHWZ3KT6X Add the first note
+01MA0EPDSJKRYCAEXWHWZ3KT6X 3d5f60dc890f Add the first note
 ```
 
 ## Commands
@@ -63,11 +63,13 @@ vcs log
 | `vcs --help`, `vcs --version` | Usage and version |
 
 `status` prints one line per path with a letter: `A` added, `M` modified, `D` removed. It prints
-`✓ clean` when the working tree matches `HEAD`.
+`✓ clean` when the working tree matches `HEAD`. `commit` and `log` show each revision's change id
+and the first 12 digits of its hash.
 
 Every command that returns data accepts `--json`:
 
-- `vcs commit --json` prints the new revision: `id`, `parent`, `manifest` and `trace`.
+- `vcs commit --json` prints the new revision: `hash`, `change_id`, `parent`, `manifest` and
+  `trace`.
 - `vcs status --json` prints an array of changes: `{"change":"added","path":"...","hash":"..."}`,
   `{"change":"removed","path":"...","hash":"..."}`, or
   `{"change":"modified","path":"...","old":"...","new":"..."}`.
@@ -81,34 +83,34 @@ The repository is plain files under `.vcs`:
 
 ```text
 .vcs/
-  HEAD                 current revision ULID
-  objects/ab/cdef...   raw content, addressed by its BLAKE3 hash
-  revisions/<ulid>.json
+  HEAD                 current revision hash
+  objects/ab/cdef...   files, manifests and revisions, each addressed by its BLAKE3 hash
 ```
 
 - **Objects:** every file's bytes and every manifest's JSON are stored by the BLAKE3 hash of the
   bytes. Putting the same content twice is a no-op, so identical content has one object.
 - **Manifests:** a sorted JSON object from relative UNIX paths (`src/main.rs`) to content hashes.
   Paths are normalized with `/` separators.
-- **Revisions:** each revision is a ULID id, an optional parent revision id, the hash of its
-  manifest object, and a `Trace`.
+- **Revisions:** each revision is the JSON of a change id, the hash of its parent revision, the
+  hash of its manifest object, and a `Trace`, stored as an object like everything else. Its hash
+  covers its parent's hash, so history is a hash chain: altering any earlier revision, manifest or
+  file changes every hash after it, and every read checks the bytes against their hash.
+- **Change ids:** a ULID naming a piece of work. A rewrite (amend, rebase) is a new revision with
+  a new hash but the same change id, so a change can be followed across rewrites while a hash pins
+  exact content.
 - **Traces:** `summary` is a plain-English summary, `intent` is the prompt, task id or trigger,
   `verification` is optional free-form JSON (a tautology receipt, a test exit code), and `extra`
   is arbitrary structured context.
 
 `vcs` skips `.git` and `.vcs`, and honors `.gitignore`, `.git/info/exclude` and `.vcsignore`.
 
-## Crates
+## From Rust
 
-| Crate | What it is |
-|---|---|
-| [`vcs`](crates/vcs) | The library: content hashes, revision ids, manifests, traces, storage traits, `LocalStore`, worktree scanning and manifest diffing |
-| [`vcs-cli`](crates/vcs-cli) | The `vcs` command |
-
-Both crates are released together at the same version. The library is documented on
-[docs.rs](https://docs.rs/vcs).
-
-### From Rust
+One crate is both the `vcs` command and its library: content hashes, change ids, manifests,
+revisions, traces, storage traits, `LocalStore`, worktree scanning and manifest diffing. The
+command is the default `cli` feature; a program that only uses the library turns it off, as
+`cargo add vcs --no-default-features` does, and doesn't compile clap or the terminal crates. The
+library is documented on [docs.rs](https://docs.rs/vcs).
 
 ```rust
 use vcs::{Hash, LocalStore, Manifest, ManifestStore, ObjectStore};
@@ -124,10 +126,12 @@ assert_eq!(store.get_manifest(&manifest_hash).expect("get manifest"), manifest);
 ```
 
 The storage contract is three traits: `ObjectStore` (raw content), `ManifestStore` (manifests as
-objects; implemented for every `ObjectStore`) and `RevisionStore` (revision records and `HEAD`).
-`LocalStore` is the filesystem adapter. `snapshot_worktree` stores the working tree's files and
-returns its manifest; `read_worktree` computes the manifest without writing anything; and
-`diff::diff` compares two manifests.
+objects; implemented for every `ObjectStore`) and `RevisionStore` (revisions as objects, plus
+`HEAD`). Reads check every object's bytes against its hash and return `Error::CorruptObject` on a
+mismatch. `LocalStore` is the filesystem adapter, with `init`, `open` and `discover` (walk up
+parent directories). `snapshot_worktree` stores the working tree's
+files and returns its manifest; `read_worktree` computes the manifest without writing anything;
+and `diff::diff` compares two manifests.
 
 ## Version and roadmap
 

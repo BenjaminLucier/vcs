@@ -17,6 +17,7 @@ fmt:
 lint:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+    cargo clippy --all-targets --no-default-features --locked -- -D warnings
     cargo deny --locked check bans licenses sources
     cargo deny --locked check advisories
 

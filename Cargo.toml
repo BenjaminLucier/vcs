@@ -1,37 +1,71 @@
-[workspace]
-resolver = "3"
-members = ["crates/vcs", "crates/vcs-cli"]
-
-[workspace.package]
+[package]
+name = "vcs"
 version = "0.0.2"
 edition = "2024"
 rust-version = "1.88"
+description = "A local content-addressable version control system: the `vcs` command and its library."
 authors = ["Benjamin Lucier <benjaminlucier@gmail.com>"]
 license = "MIT OR Apache-2.0"
+readme = "README.md"
 repository = "https://github.com/BenjaminLucier/vcs"
+documentation = "https://docs.rs/vcs"
+keywords = ["vcs", "version-control", "cas", "blake3", "cli"]
+categories = ["development-tools", "filesystem", "command-line-utilities"]
+include = [
+    "/src",
+    "/tests",
+    "/Cargo.toml",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+]
 
-[workspace.dependencies]
-# The CLI drives the library at the same version; both are released together.
-vcs = { path = "crates/vcs", version = "0.0.2" }
-anstream = "1.0.1"
-anstyle = "1.0.15"
-anyhow = "1.0.105"
+# `cargo binstall vcs` downloads the binaries the release workflow attaches to each GitHub Release
+# instead of compiling.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }{ archive-suffix }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[features]
+# The `vcs` command. On by default so `cargo install vcs` builds it; a program using the library
+# turns it off (`default-features = false`) and doesn't compile clap or the terminal crates.
+default = ["cli"]
+cli = ["dep:anstream", "dep:anstyle", "dep:anyhow", "dep:clap"]
+
+[[bin]]
+name = "vcs"
+path = "src/bin/vcs/main.rs"
+required-features = ["cli"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
+
+[dependencies]
 blake3 = "1.8.9"
-clap = { version = "4.6.10", features = ["derive"] }
 ignore = "0.4.35"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-tempfile = "3.27.0"
 thiserror = "2.0.21"
 ulid = "3.0.0"
+# The `cli` feature.
+anstream = { version = "1.0.1", optional = true }
+anstyle = { version = "1.0.15", optional = true }
+anyhow = { version = "1.0.105", optional = true }
+clap = { version = "4.6.10", features = ["derive"], optional = true }
 
-[workspace.lints.rust]
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints.rust]
 unsafe_code = "deny"
-# Published libraries: every public item is documented and nothing is `pub` by accident.
+# Published library: every public item is documented and nothing is `pub` by accident.
 missing_docs = "warn"
 unreachable_pub = "warn"
 
-[workspace.lints.clippy]
+[lints.clippy]
 pedantic = { level = "warn", priority = -1 }
 allow_attributes_without_reason = "warn"
 # Flags nearly every getter and constructor; `#[must_use]` goes where dropping the value is a real
